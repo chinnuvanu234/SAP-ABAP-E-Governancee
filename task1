@@ -1,0 +1,46 @@
+import base64
+import os
+import requests
+
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "your_personal_access_token_here")
+REPO_OWNER = "your-github-username"
+REPO_NAME = "your-repo-name"
+BRANCH = "main"
+
+LOCAL_FOLDER = "./deliverables"  # Folder containing your .doc/.docx and diagram files
+GITHUB_FOLDER = "e-governance-abap"
+
+
+def upload_file(local_path: str, repo_path: str) -> None:
+    url = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/contents/{repo_path}"
+    headers = {
+        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github+json",
+    }
+
+    with open(local_path, "rb") as f:
+        encoded = base64.b64encode(f.read()).decode("utf-8")
+
+    get_resp = requests.get(url, headers=headers, params={"ref": BRANCH})
+    payload = {
+        "message": f"Upload {os.path.basename(local_path)}",
+        "content": encoded,
+        "branch": BRANCH,
+    }
+    if get_resp.status_code == 200:
+        payload["sha"] = get_resp.json()["sha"]
+
+    put_resp = requests.put(url, headers=headers, json=payload)
+    if put_resp.status_code in (200, 201):
+        print(f"Uploaded: {repo_path}")
+    else:
+        print(f"Error uploading {repo_path}: {put_resp.status_code} - {put_resp.json()}")
+
+
+if __name__ == "__main__":
+    for root, _, files in os.walk(LOCAL_FOLDER):
+        for file in files:
+            local_file = os.path.join(root, file)
+            rel_path = os.path.relpath(local_file, LOCAL_FOLDER).replace("\\", "/")
+            repo_file = f"{GITHUB_FOLDER}/{rel_path}"
+            upload_file(local_file, repo_file)
